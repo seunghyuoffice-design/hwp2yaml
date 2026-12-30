@@ -1,45 +1,35 @@
 # hwp2yaml
 
-HWP 5.x / HWPX / HWP 3.x 문서를 YAML로 직접 변환하는 Python 라이브러리.
+HWP 5.x / HWPX / HWP 3.x 문서에서 텍스트와 구조를 추출해 YAML로 변환하는 Python 라이브러리(CLI는 HWP 5.x/HWPX용)입니다.
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![PyPI](https://img.shields.io/pypi/v/hwp2yaml.svg)](https://pypi.org/project/hwp2yaml/)
+
+## 주요 기능
+
+- **텍스트 추출**: HWP 5.x(OLE2), HWPX(ZIP + XML)에서 텍스트 추출
+- **구조 보존 추출**: HWP 5.x·HWPX의 섹션, 단락, 테이블을 구조화된 딕셔너리/YAML로 반환
+- **HWP 3.x 변환**: LibreOffice로 PDF 변환 후 Docling(텍스트·테이블) 또는 `pdftotext`(텍스트만)로 추출
+- **버전 감지·트리아지**: HWP 3.x / HWP 5.x / HWPX / 미상 파일을 분류
+- **배치 처리**: 멀티프로세스 병렬 추출, YAML 개별 파일 또는 JSONL 저장
+- **순수 Python 핵심 파서**: HWP 5.x/HWPX는 `olefile`·`zipfile`/`xml`로 직접 파싱
+- **MIT 라이선스**
+
+## 지원 형식
+
+| 형식 | 지원 | 처리 방식 | 비고 |
+|------|------|-----------|------|
+| HWP 5.x | ✅ | 직접 파싱 (OLE2) | 암호화 문서 미지원, 파일당 50MB 상한 |
+| HWPX | ✅ | 직접 파싱 (ZIP + XML) | `Preview/PrvText.txt` 우선, 없으면 `Contents/section*.xml` |
+| HWP 3.x | ✅ | LibreOffice → PDF → Docling / `pdftotext` | 선택 의존성 필요, `pdftotext` 폴백은 텍스트만 추출 |
 
 ## 요구사항
 
 - **Python**: 3.10 이상
 - **OS**: Windows, macOS, Linux
-
-## 빠른 시작
-
-```bash
-pip install hwp2yaml
-```
-
-```python
-from hwp2yaml import extract_hwp_text
-
-result = extract_hwp_text("document.hwp")
-if result.success:
-    print(result.text)
-```
-
-## 지원 형식
-
-| 형식 | 지원 | 방식 | 비고 |
-|------|------|------|------|
-| HWP 5.x | ✅ | 직접 파싱 | OLE2 기반 (2002~) |
-| HWPX | ✅ | 직접 파싱 | XML + ZIP 기반 (2014~) |
-| HWP 3.x | ✅ | LibreOffice + Docling | 구형식 (1990년대) |
-
-## 특징
-
-- **HWP → YAML**: 중간 변환 없이 직접 YAML 출력
-- **순수 Python**: pyhwp 등 AGPL 라이브러리 대체
-- **MIT 라이선스**: 상업적 사용 가능
-- **전 버전 지원**: HWP 3.x ~ HWPX 모두 처리
-- **트리아지**: 파일 버전 자동 감지 및 분류
-- **구조 보존**: 단락, 테이블, 섹션 구조 완전 보존 (HWP 5.x)
+- **필수 의존성**: `olefile>=0.47`, `pyyaml>=6.0.3`, `tqdm>=4.67` (`pip install` 시 자동 설치)
+- **HWP 3.x 변환(Python API 전용, 선택)**: LibreOffice 필수 + Docling(권장) 또는 poppler-utils(`pdftotext`) 중 하나
 
 ## 설치
 
@@ -65,15 +55,15 @@ pip install -e ".[dev]"
 
 ### HWP 3.x 변환 의존성 (선택)
 
-HWP 3.x 파일을 변환하려면 추가 설치가 필요합니다:
-
 **Ubuntu/Debian:**
+
 ```bash
 sudo apt install libreoffice poppler-utils
 pip install docling
 ```
 
 **macOS:**
+
 ```bash
 brew install --cask libreoffice
 brew install poppler
@@ -81,42 +71,72 @@ pip install docling
 ```
 
 **Windows:**
+
 1. [LibreOffice](https://www.libreoffice.org/download/download/) 설치
 2. [Poppler for Windows](https://github.com/oschwartz10612/poppler-windows/releases) 설치 후 PATH에 추가
 3. `pip install docling`
 
-## CLI 사용법
+## 빠른 시작
+
+### CLI
+
+CLI는 HWP 5.x / HWPX용 `extract`, `batch`, `info` 세 가지 하위 명령을 제공합니다. HWP 3.x는 CLI가 아니라 아래 Python API의 `convert_hwp3` / `batch_convert_to_yaml`로 변환합니다.
 
 ```bash
-# 단일 파일 변환
-hwp2yaml document.hwp
+# 단일 파일 텍스트 추출 (표준 출력)
+hwp2yaml extract document.hwp
 
-# 출력 파일 지정
-hwp2yaml document.hwp -o output.yaml
+# 추출 텍스트를 파일로 저장
+hwp2yaml extract document.hwp -o document.txt
 
-# 디렉토리 일괄 변환
-hwp2yaml /path/to/files/ -o /path/to/output/
+# 파일 정보(버전, 압축 여부, 크기, 스트림 수) 출력
+hwp2yaml info document.hwp
+hwp2yaml info document.hwp -v
+
+# 디렉토리 일괄 처리 (기본 출력 형식: jsonl)
+hwp2yaml batch /path/to/files -o /path/to/output
+
+# 하위 디렉토리 포함, YAML 개별 파일로 저장
+hwp2yaml batch /path/to/files -r --format yaml -o /path/to/yaml
+
+# 파일 목록 파일 사용, 워커 수·타임아웃·메타데이터 지정
+hwp2yaml batch -f filelist.txt -w 4 -t 60 -m metadata.jsonl -o /path/to/output
 ```
 
-## API 사용법
+> `batch`의 디렉토리 탐색은 `*.hwp` 파일을 대상으로 합니다. `batch` 출력은 아래 "YAML 출력 스키마"의 `TrainingData` 형식이며, 구조 보존 YAML은 Python API `extract_hwp_structure(...).to_yaml()`로 생성합니다.
 
-### 1. 텍스트 추출 (가장 간단)
+### Python API
 
 ```python
 from hwp2yaml import extract_hwp_text
 
 result = extract_hwp_text("document.hwp")
-
 if result.success:
-    print(result.text)       # 추출된 텍스트
-    print(result.method)     # "prvtext", "bodytext", "hwpx" 중 하나
+    print(result.text)
+    print(result.method)  # "prvtext", "bodytext", "hwpx" 중 하나
+else:
+    print(result.error)
+```
+
+## API 사용법
+
+### 1. 텍스트 추출
+
+```python
+from hwp2yaml import extract_hwp_text
+
+result = extract_hwp_text("document.hwp")            # convert_tables=True, clean=True 기본값
+if result.success:
+    print(result.text)        # 추출된 텍스트
+    print(result.char_count)  # 문자 수
+    print(result.method)      # "prvtext" | "bodytext" | "hwpx" (실패 시 "failed")
 else:
     print(f"실패: {result.error}")
 ```
 
-### 2. 구조 보존 추출 (HWP 5.x)
+`ExtractResult` 필드: `filepath`, `success`, `text`, `method`(`"prvtext"` | `"bodytext"` | `"hwpx"` | `"failed"`), `error`, `metadata`, `char_count`, `extracted_at`.
 
-단락, 테이블, 섹션 구조를 보존하여 YAML로 변환:
+### 2. 구조 보존 추출 (HWP 5.x / HWPX)
 
 ```python
 from hwp2yaml import extract_hwp_structure
@@ -124,50 +144,44 @@ from hwp2yaml import extract_hwp_structure
 result = extract_hwp_structure("document.hwp")
 
 if result.success:
-    # 구조 정보 접근
+    print(result.method)  # "hwp5_structure" 또는 "hwpx_structure"
+
     for section in result.structure["sections"]:
         print(f"단락 수: {len(section['paragraphs'])}")
         print(f"테이블 수: {len(section['tables'])}")
 
-    # 테이블 데이터 접근
     for table in result.tables:
         print(f"테이블: {table['rows']}x{table['cols']}")
-        for row in table['data']:
+        for row in table["data"]:
             print(row)
 
-    # YAML 문자열로 출력
-    print(result.to_yaml())
-
-    # YAML 파일로 저장
-    with open("output.yaml", "w", encoding="utf-8") as f:
-        f.write(result.to_yaml())
+    # YAML 문자열 / 파일 저장
+    open("output.yaml", "w", encoding="utf-8").write(result.to_yaml())
 ```
 
-### 3. 파일 버전 감지 (트리아지)
+`StructuredResult` 필드: `filepath`, `success`, `method`, `structure`, `text`(평탄화 텍스트), `tables`, `error`, `metadata`, `extracted_at`. `to_yaml()`·`to_yaml_dict()`를 제공합니다.
+
+### 3. 버전 감지·트리아지
 
 ```python
 from hwp2yaml import detect_hwp_version, HWPVersion, triage_directory
 
-# 단일 파일 버전 확인
 version = detect_hwp_version("document.hwp")
-
 if version == HWPVersion.HWP_5X:
-    print("HWP 5.x - 직접 처리 가능")
+    print("HWP 5.x")
 elif version == HWPVersion.HWPX:
-    print("HWPX - 직접 처리 가능")
+    print("HWPX")
 elif version == HWPVersion.HWP_3X:
-    print("HWP 3.x - LibreOffice 필요")
-elif version == HWPVersion.UNKNOWN:
+    print("HWP 3.x - convert_hwp3() 사용")
+else:
     print("알 수 없는 형식")
 
-# 디렉토리 일괄 트리아지
 summary = triage_directory("/path/to/files")
-print(f"총 파일: {summary.total}")
-print(f"HWP 5.x: {summary.hwp5_count}")
-print(f"HWPX: {summary.hwpx_count}")
-print(f"HWP 3.x: {summary.hwp3_count}")
-print(f"알 수 없음: {summary.unknown_count}")
+print(f"총 파일: {summary.total}, 처리 가능: {summary.processable}, 건너뜀: {summary.skipped}")
+print(f"HWP 5.x: {summary.hwp5_count}, HWPX: {summary.hwpx_count}, HWP 3.x: {summary.hwp3_count}")
 ```
+
+`HWPVersion` 값: `HWP_3X = "hwp3"`, `HWP_5X = "hwp5"`, `HWPX = "hwpx"`, `UNKNOWN = "unknown"`. 트리아지의 `can_process`는 HWP 5.x와 HWPX만 `True`이며, HWP 3.x는 별도 변환기(`convert_hwp3`) 대상입니다.
 
 ### 4. HWP 3.x 변환
 
@@ -177,77 +191,46 @@ from hwp2yaml import convert_hwp3
 result = convert_hwp3("old_document.hwp")
 
 if result.success:
-    print(result.text)                    # 추출된 텍스트
+    print(result.text)
     print(f"테이블 수: {len(result.tables)}")
-    print(f"방법: {result.method}")       # "hwp3_docling" 또는 "hwp3_pdftotext"
+    print(result.method)  # "hwp3_docling" 또는 "hwp3_pdftotext"
 
-    # YAML로 변환
     yaml_str = result.to_yaml()
     yaml_dict = result.to_yaml_dict()
 ```
+
+`ConversionResult` 필드: `filepath`, `success`, `text`, `tables`, `markdown`, `method`, `error`, `pdf_path`. LibreOffice가 필수이며, Docling이 설치되어 있지 않거나 실패하면 `pdftotext`로 폴백합니다.
 
 ### 5. 배치 처리
 
 ```python
 from hwp2yaml import BatchProcessor, batch_convert_to_yaml
 
-# 방법 1: BatchProcessor 클래스
-processor = BatchProcessor(workers=4)
-result = processor.process_directory("/path/to/files")
-print(f"성공: {result.success}/{result.total}")
+# HWP 5.x / HWPX 텍스트 추출 배치 (HWP 3.x는 아래 배치 YAML 변환 사용)
+processor = BatchProcessor(workers=4, timeout=30)
+result = processor.process_files(["file1.hwp", "file2.hwp"])
+print(f"성공: {result.success}/{result.total}, 실패: {result.failed}")
 
-# 방법 2: 함수 직접 호출
+# HWP 3.x 전용 배치 YAML 변환
 yaml_dicts = batch_convert_to_yaml(
-    filepaths=["file1.hwp", "file2.hwp", "file3.hwp"],
-    output_dir="/path/to/yaml",           # 개별 YAML 파일 저장
+    filepaths=["old1.hwp", "old2.hwp"],
+    output_dir="/path/to/yaml",           # 개별 YAML 저장
     combined_output="/path/to/all.yaml",  # 통합 파일 저장 (선택)
 )
 ```
 
-## 반환 타입
-
-### ExtractResult
-
-텍스트 추출 결과를 담는 dataclass:
-
-```python
-@dataclass
-class ExtractResult:
-    success: bool          # 성공 여부
-    text: str              # 추출된 텍스트 (실패 시 빈 문자열)
-    method: str            # 사용된 방법 ("prvtext", "bodytext", "hwpx", "hwp3_docling", ...)
-    error: str | None      # 에러 메시지 (성공 시 None)
-    tables: list[dict]     # 추출된 테이블 목록
-    structure: dict | None # 구조 정보 (extract_hwp_structure 사용 시)
-
-    def to_yaml(self) -> str:
-        """YAML 문자열로 변환"""
-
-    def to_yaml_dict(self) -> dict:
-        """YAML 호환 딕셔너리로 변환"""
-```
-
-### HWPVersion
-
-파일 버전을 나타내는 Enum:
-
-```python
-class HWPVersion(Enum):
-    HWP_3X = "hwp3"      # HWP 3.x (1990년대)
-    HWP_5X = "hwp5"      # HWP 5.x (2002~)
-    HWPX = "hwpx"        # HWPX (2014~)
-    UNKNOWN = "unknown"  # 알 수 없음
-```
+`BatchProcessor.process_files(files, progress=True)` / `process_directory(directory, ...)`는 `BatchResult`(`total`, `success`, `failed`, `results`, `success_rate`, `failed_files`, `to_summary()`)를 반환합니다.
 
 ## YAML 출력 스키마
 
-### 구조 보존 스키마 (HWP 5.x)
+### 구조 보존 스키마 (`extract_hwp_structure(...).to_yaml()`)
 
 ```yaml
 metadata:
   source_file: /path/to/document.hwp
+  filename: document.hwp
   method: hwp5_structure
-  extracted_at: "2026-01-19T12:34:56"
+  extracted_at: "2026-01-19T12:34:56.789012"
 
 structure:
   sections:
@@ -258,129 +241,125 @@ structure:
         - text: "두 번째 단락"
           level: 0
       tables:
-        - rows: 3
+        - rows: 2
           cols: 2
           data:
             - ["헤더1", "헤더2"]
             - ["셀1", "셀2"]
-            - ["셀3", "셀4"]
 
 tables:  # 전체 테이블 목록 (편의용)
-  - rows: 3
+  - rows: 2
     cols: 2
-    data: [...]
+    data:
+      - ["헤더1", "헤더2"]
+      - ["셀1", "셀2"]
 
 raw_text: |
-  평탄화된 전체 텍스트
+  첫 번째 단락
+  두 번째 단락
 ```
 
-### HWP 3.x 변환 스키마
+### HWP 3.x 변환 스키마 (`convert_hwp3(...).to_yaml()`)
 
 ```yaml
 metadata:
-  source_file: /path/to/file.hwp
+  case_id: old_document
+  source: fss_disputes
+  source_file: /path/to/old_document.hwp
   version: hwp3
   method: hwp3_docling
-  converted_at: "2026-01-19T12:34:56"
+  converted_at: "2026-01-19T12:34:56.789012"
 
 content:
   parties: 당사자 정보
   request: 신청취지
   facts: 사실관계
+  applicant_claim: 신청인 주장
+  respondent_claim: 피신청인 주장
   decision: 위원회 판단
 
 tables:
   - table_id: table_0
-    rows: 3
+    rows: 1
     cols: 2
     cells:
-      - {row: 0, col: 0, text: "..."}
+      - {row: 0, col: 0, text: "셀1"}
+      - {row: 0, col: 1, text: "셀2"}
 
 raw_text: |
   원본 전문
 ```
 
+### 배치 YAML 스키마 (`YAMLExporter` / `hwp2yaml batch --format yaml`)
+
+```yaml
+source: /path/to/document.hwp
+category: unknown
+title: document
+content: 추출된 전체 텍스트
+metadata:
+  hwp:
+    version: "5.1.0.0"
+    compressed: true
+    file_size_bytes: 123456
+  extraction:
+    method: bodytext
+    char_count: 1234
+    extracted_at: "2026-01-19T12:34:56.789012"
+```
+
+`category`는 경로에 `disputes`/`분쟁`이 있으면 `disputes`, `materials`/`보도`가 있으면 `materials`, 그 외에는 `unknown`입니다. `crawl` 메타데이터는 CLI에서 `-m metadata.jsonl`로 전달하거나 Python API에서 `YAMLExporter`에 `external_metadata`를 넘긴 경우에만 병합됩니다. 기본 `--format jsonl`은 각 레코드를 `training_data.jsonl`, 실패 항목을 `failed.jsonl`에 기록합니다.
+
 ## 의존성
 
-### 필수 (자동 설치)
-
-| 패키지 | 라이선스 | 용도 |
-|--------|----------|------|
-| olefile | BSD | OLE2 파일 파싱 |
-| pyyaml | MIT | YAML 출력 |
-| tqdm | MIT | 진행률 표시 |
-
-### HWP 3.x 변환 (선택)
-
-| 패키지/도구 | 라이선스 | 용도 |
-|-------------|----------|------|
-| LibreOffice | MPL-2.0 | HWP → PDF 변환 |
-| docling | MIT | PDF 구조 추출 (권장) |
-| poppler-utils | GPL-2.0 | pdftotext (Docling 폴백) |
+| 패키지/도구 | 필수 여부 | 라이선스 | 용도 |
+|-------------|-----------|----------|------|
+| olefile | 필수 | BSD | HWP 5.x OLE2 파싱 |
+| pyyaml | 필수 | MIT | YAML 출력 |
+| tqdm | 필수 | MIT | 진행률 표시 |
+| LibreOffice | HWP 3.x 필수 | MPL-2.0 | HWP 3.x → PDF 변환 |
+| docling | HWP 3.x 택1 | MIT | PDF 구조 추출 (권장) |
+| poppler-utils | HWP 3.x 택1 | GPL-2.0 | `pdftotext` 폴백 |
 
 ## 에러 처리
 
 ```python
-from hwp2yaml import extract_hwp_text, HWPVersion, detect_hwp_version
+from hwp2yaml import extract_hwp_text, detect_hwp_version, HWPVersion
 
-# 파일이 존재하지 않는 경우
 result = extract_hwp_text("nonexistent.hwp")
 if not result.success:
-    print(f"에러: {result.error}")  # "파일을 찾을 수 없습니다"
+    print(result.error)
 
-# 지원하지 않는 형식
-version = detect_hwp_version("document.pdf")
-if version == HWPVersion.UNKNOWN:
+if detect_hwp_version("document.pdf") == HWPVersion.UNKNOWN:
     print("HWP 파일이 아닙니다")
 
-# 암호화된 문서
-result = extract_hwp_text("encrypted.hwp")
-if not result.success:
-    print(f"에러: {result.error}")  # "암호화된 문서입니다"
+encrypted = extract_hwp_text("encrypted.hwp")
+if not encrypted.success:
+    print(encrypted.error)  # 암호화된 HWP 파일은 지원하지 않음
 ```
 
 ## 제한사항
 
 | 제한 | 설명 |
 |------|------|
-| 암호화된 문서 | 미지원 (HWP 파일 형식 한계) |
-| 이미지/OLE 객체 | 미지원 (텍스트 추출에 집중) |
-| HWP 3.x | LibreOffice 설치 필요 |
-| DRM 보호 문서 | 미지원 |
-
-## Changelog
-
-### v0.6.1 (2026-01-19)
-
-**버그 수정:**
-1. **테이블 종료 감지 개선** - 레코드 레벨 기반 상태 추적으로 테이블 후 단락이 셀로 잘못 포함되는 문제 해결
-2. **다중 레코드 단락 누적** - 여러 PARA_TEXT 레코드로 분할된 긴 단락을 완전히 캡처
-3. **셀 진행 로직 개선** - 테이블 외부에서 LIST_HEADER 오작동 방지, 범위 초과 크래시 방지
-4. **HWPX 섹션 순서 정렬** - 숫자 기준 정렬로 section10.xml이 section2.xml 앞에 오는 문제 해결
-5. **네임스페이스 안전 파싱** - 네임스페이스 포함 HWPX XML 파싱 개선, Fallback 메커니즘 추가
-6. **마지막 셀 텍스트 누출 방지** - 테이블 종료 시 대기 중인 텍스트 flush 순서 수정
-
-**테스트:**
-- 420+ 줄 신규 테스트 코드
-- 26개 테스트 케이스 (구조 보존, HWPX 파싱, 에지 케이스)
-
-### v0.6.0 (2026-01-19)
-
-- HWP 5.x 구조 보존 추출 기능 추가
-- 단락, 테이블, 섹션 구조 완전 보존
-- YAML 스키마 정의
-
-### v0.5.0 (2025-12)
-
-- HWP → YAML 직접 변환
-- HWP 5.x 직접 파싱
-- HWPX 지원 추가
+| 암호화된 문서 | 암호화 플래그가 설정된 HWP 5.x 문서는 명시적 오류로 거부 |
+| 이미지/OLE 객체 | 텍스트·테이블·구조만 추출하며 이미지나 임베디드 OLE 객체는 추출하지 않음 |
+| 파일 크기 | HWP 5.x 리더는 50MB를 초과하는 파일을 거부 |
+| HWPX 텍스트 추출 | `Preview/PrvText.txt`가 비어 있지 않으면 미리보기 텍스트를 우선 반환 |
+| HWP 3.x | LibreOffice가 필요하며 Docling 미설치 시 `pdftotext` 폴백은 테이블을 추출하지 않음 |
+| HWP 3.x 구조 필드 | `content`의 `parties`/`request`/`facts` 등은 분쟁조정 문서 제목 패턴 기반으로 추출되며, 해당 제목이 없으면 `raw_text`만 채워질 수 있음 |
+| 배치 디렉토리 탐색 | CLI `batch`의 디렉토리 스캔은 `*.hwp`만 수집(HWPX 미포함), 파일 목록(`-f`)으로는 명시 지정 가능 |
+| 버전 상수 | 배포 메타데이터(`pyproject.toml`)는 0.6.1이며, `hwp2yaml.__version__` 상수는 현재 0.6.0으로 남아 있음 |
 
 ## 라이선스
 
 MIT License
 
-Copyright (c) 2025-2026 Dyarchy Project
+Copyright (c) 2026 Dyarchy Project
+
+## English Summary
+
+`hwp2yaml` is a Python library (Python 3.10+, MIT license, with an HWP 5.x/HWPX CLI) that extracts text and document structure from HWP 5.x, HWPX, and HWP 3.x files and exports YAML. HWP 5.x (OLE2) and HWPX (ZIP + XML) are parsed directly; HWP 3.x conversion uses LibreOffice plus Docling, with a `pdftotext` fallback. The Python API provides structure-preserving extraction via `extract_hwp_structure`, version triage, multiprocess batch processing, and HWP 3.x conversion via `convert_hwp3`; the CLI (`extract`, `batch`, `info`) covers HWP 5.x and HWPX only. Encrypted HWP 5.x files and embedded images/OLE objects are not supported.
 
 ## 기여
 
